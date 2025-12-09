@@ -348,6 +348,92 @@
             margin-right: 6px;
         }
 
+        .activation-box {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.15) 0%, rgba(59, 130, 246, 0.15) 100%);
+            border: 2px solid rgba(139, 92, 246, 0.4);
+            border-radius: 18px;
+            padding: 25px;
+            margin-bottom: 25px;
+            text-align: center;
+        }
+
+        .activation-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #e2e8f0;
+            margin-bottom: 15px;
+        }
+
+        .activation-input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .activation-input {
+            flex: 1;
+            padding: 12px 16px;
+            background: rgba(30, 41, 59, 0.8);
+            border: 2px solid rgba(139, 92, 246, 0.3);
+            border-radius: 12px;
+            color: #e2e8f0;
+            font-size: 18px;
+            font-weight: 600;
+            text-align: center;
+            letter-spacing: 4px;
+            transition: all 0.3s ease;
+        }
+
+        .activation-input:focus {
+            outline: none;
+            border-color: rgba(139, 92, 246, 0.8);
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+            background: rgba(30, 41, 59, 0.95);
+        }
+
+        .activation-input::placeholder {
+            color: #64748b;
+        }
+
+        .activation-btn {
+            padding: 8px 16px;
+            background: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 8px 20px rgba(139, 92, 246, 0.3);
+        }
+
+        .activation-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 30px rgba(139, 92, 246, 0.5);
+        }
+
+        .activation-btn:active {
+            transform: translateY(0);
+        }
+
+        .activation-message {
+            font-size: 14px;
+            font-weight: 600;
+            min-height: 20px;
+            color: #94a3b8;
+        }
+
+        .activation-message.success {
+            color: #10b981;
+            text-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+        }
+
+        .activation-message.error {
+            color: #f87171;
+            text-shadow: 0 0 10px rgba(248, 113, 113, 0.5);
+        }
+
         @media (max-width: 480px) {
             .container {
                 padding: 30px;
@@ -402,12 +488,21 @@
             <div class="subtitle">Играй против компьютера</div>
         </div>
 
-        <div class="info-box">
+        <div class="activation-box" id="activationBox">
+            <div class="activation-title">🔐 Введи код активации</div>
+            <div class="activation-input-group">
+                <input type="text" id="activationCode" class="activation-input" placeholder="12345" maxlength="5" inputmode="numeric">
+                <button class="activation-btn" onclick="activateCode()">Активировать</button>
+            </div>
+            <div class="activation-message" id="activationMessage"></div>
+        </div>
+
+        <div class="info-box" id="infoBox" style="display: none;">
             <span class="emoji">💡</span>
             Ты играешь за <strong>X</strong>, компьютер за <strong>O</strong>
         </div>
 
-        <div class="status" id="status">Твой ход</div>
+        <div class="status" id="status" style="display: none;">Твой ход</div>
 
         <div class="promo-code" id="promoCode">
             <div class="promo-label">🎁 Твой промокод на скидку:</div>
@@ -459,6 +554,68 @@
         const telegramStatusEl = document.getElementById('telegramStatus');
         const winLineSvg = document.getElementById('winLine');
         const winLine = document.getElementById('line');
+        const activationBox = document.getElementById('activationBox');
+        const activationCodeInput = document.getElementById('activationCode');
+        const activationMessage = document.getElementById('activationMessage');
+        const infoBox = document.getElementById('infoBox');
+
+        // Переменная для хранения кода активации
+        let currentActivationCode = null;
+
+        // Функция активации кода
+        async function activateCode() {
+            const code = activationCodeInput.value.trim();
+            
+            if (!code) {
+                activationMessage.textContent = '❌ Введите код';
+                activationMessage.className = 'activation-message error';
+                return;
+            }
+            
+            if (!/^\d{5}$/.test(code)) {
+                activationMessage.textContent = '❌ Код должен содержать 5 цифр';
+                activationMessage.className = 'activation-message error';
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/activate-code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: code })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    currentActivationCode = code;
+                    activationMessage.textContent = '✅ Код активирован! Начинай играть!';
+                    activationMessage.className = 'activation-message success';
+                    
+                    // Скрываем форму активации и показываем игру
+                    setTimeout(() => {
+                        activationBox.style.display = 'none';
+                        infoBox.style.display = 'block';
+                        statusEl.style.display = 'block';
+                        initNewGame();
+                    }, 1000);
+                } else {
+                    activationMessage.textContent = `❌ ${data.message}`;
+                    activationMessage.className = 'activation-message error';
+                }
+            } catch (error) {
+                console.error('Ошибка активации:', error);
+                activationMessage.textContent = '❌ Ошибка подключения';
+                activationMessage.className = 'activation-message error';
+            }
+        }
+
+        // Разрешить Enter для активации
+        activationCodeInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                activateCode();
+            }
+        });
 
         // Инициализация Telegram
         async function initTelegram() {
@@ -588,6 +745,10 @@
         // Обработка клика по ячейке
         async function handleCellClick(e) {
             if (!gameState.gameActive) return;
+            if (!currentActivationCode) {
+                statusEl.textContent = '⚠️ Сначала активируй код!';
+                return;
+            }
 
             const index = parseInt(e.target.dataset.index);
             if (gameState.board[index] !== ' ') return;
@@ -596,7 +757,7 @@
                 const response = await fetch('/api/make-move', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ position: index })
+                    body: JSON.stringify({ position: index, code: currentActivationCode })
                 });
 
                 const data = await response.json();

@@ -1,9 +1,12 @@
 """
 Telegram-бот для игры Крестики-нолики
-Получает сообщения о победах и проигрышах
+Система кодов активации для игроков
 """
 import os
 import sys
+import random
+import string
+import requests
 from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
@@ -12,22 +15,56 @@ from telegram.error import TelegramError
 load_dotenv()
 
 TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
-CHAT_ID = None  # Будет установлено при первой команде /start
+FLASK_SERVER_URL = os.getenv('FLASK_SERVER_URL', 'http://localhost:5000')
+
+# Словарь для хранения кодов активации и Chat ID
+# Формат: {'12345': {'chat_id': 123456789, 'active': True}}
+activation_codes = {}
+
+
+def generate_activation_code():
+    """Генерирует 5-значный код активации"""
+    return ''.join(random.choices(string.digits, k=5))
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Обработчик команды /start"""
-    global CHAT_ID
-    CHAT_ID = update.effective_chat.id
+    """Обработчик команды /start - генерирует код активации"""
+    chat_id = update.effective_chat.id
+    user_name = update.effective_user.first_name or "Игрок"
+    
+    # Генерируем уникальный код
+    code = generate_activation_code()
+    while code in activation_codes:
+        code = generate_activation_code()
+    
+    # Сохраняем код и Chat ID локально
+    activation_codes[code] = {'chat_id': chat_id, 'active': False}
+    
+    # Регистрируем код на Flask сервере
+    try:
+        response = requests.post(
+            f"{FLASK_SERVER_URL}/api/register-code",
+            json={'code': code, 'chat_id': chat_id},
+            timeout=5
+        )
+        if response.status_code == 200:
+            print(f"✅ Код зарегистрирован на сервере: {code}")
+        else:
+            print(f"⚠️ Ошибка регистрации кода на сервере: {response.text}")
+    except Exception as e:
+        print(f"⚠️ Не удалось подключиться к серверу: {e}")
     
     await update.message.reply_text(
-        "🎮 Привет! Я бот для игры Крестики-нолики!\n\n"
-        "Я буду отправлять тебе уведомления о:\n"
-        "✅ Победах и промокодах\n"
-        "❌ Проигрышах\n\n"
-        "Начни играть на сайте!"
+        f"🎮 Привет, {user_name}!\n\n"
+        f"Твой код активации: <code>{code}</code>\n\n"
+        f"Введи этот код на сайте игры, чтобы начать играть.\n\n"
+        f"Я буду отправлять тебе уведомления о:\n"
+        f"✅ Победах и промокодах\n"
+        f"❌ Проигрышах\n\n"
+        f"Удачи в игре! 🍀",
+        parse_mode="HTML"
     )
-    print(f"✅ Бот подключен. Chat ID: {CHAT_ID}")
+    print(f"✅ Код активации создан: {code} для Chat ID: {chat_id}")
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

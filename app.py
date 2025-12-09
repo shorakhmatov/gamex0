@@ -13,10 +13,10 @@ load_dotenv()
 
 app = Flask(__name__)
 TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
-TELEGRAM_CHAT_ID = None  # Будет установлено при первом подключении
 
-# Глобальная переменная для хранения Chat ID
-chat_id_storage = {'id': None}
+# Словарь для хранения активных игроков по кодам активации
+# Формат: {'12345': {'chat_id': 123456789, 'active': True}}
+active_players = {}
 
 
 class TicTacToe:
@@ -133,12 +133,19 @@ def generate_promo_code():
     return ''.join(random.choices(string.ascii_uppercase + string.digits, k=5))
 
 
-def send_telegram_message(message):
-    """Отправка сообщения в Telegram"""
-    if not chat_id_storage['id']:
-        print("⚠️ Chat ID не установлен. Сообщение не отправлено.")
+def send_telegram_message(message, activation_code=None):
+    """Отправка сообщения в Telegram по коду активации"""
+    # Если передан код активации - ищем Chat ID по коду
+    if activation_code:
+        if activation_code not in active_players:
+            print(f"⚠️ Код активации {activation_code} не найден.")
+            return False
+        chat_id = active_players[activation_code]['chat_id']
+    else:
+        print("⚠️ Код активации не передан.")
         return False
     
+    # Проверяем наличие токена
     if not TELEGRAM_BOT_TOKEN:
         print("❌ TELEGRAM_BOT_TOKEN не установлен!")
         return False
@@ -146,17 +153,17 @@ def send_telegram_message(message):
     try:
         url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
         data = {
-            "chat_id": chat_id_storage['id'],
+            "chat_id": chat_id,
             "text": message,
             "parse_mode": "HTML"
         }
         response = requests.post(url, data=data, timeout=5)
         
         if response.status_code == 200:
-            print(f"✅ Сообщение отправлено: {message}")
+            print(f"✅ Сообщение отправлено в Telegram (Chat ID: {chat_id})")
             return True
         else:
-            print(f"❌ Ошибка отправки: {response.text}")
+            print(f"❌ Ошибка отправки в Telegram: {response.text}")
             return False
     except Exception as e:
         print(f"❌ Ошибка при отправке сообщения: {e}")
@@ -169,18 +176,55 @@ def index():
     return render_template('index.html')
 
 
-@app.route('/api/set-chat-id', methods=['POST'])
-def set_chat_id():
-    """Установка Chat ID из Telegram"""
+@app.route('/api/activate-code', methods=['POST'])
+def activate_code():
+    """Активация кода игрока"""
     data = request.json
+    activation_code = data.get('code', '').strip()
+    
+    if not activation_code:
+        return jsonify({'status': 'error', 'message': 'Код не предоставлен'}), 400
+    
+    # Проверяем что это 5 цифр
+    if not activation_code.isdigit() or len(activation_code) != 5:
+        return jsonify({'status': 'error', 'message': 'Код должен содержать 5 цифр'}), 400
+    
+    # Проверяем наличие кода в боте (будет синхронизировано)
+    # Пока просто сохраняем код как активный
+    if activation_code not in active_players:
+        active_players[activation_code] = {'chat_id': None, 'active': True}
+    else:
+        active_players[activation_code]['active'] = True
+    
+    print(f"✅ Код активирован: {activation_code}")
+    return jsonify({
+        'status': 'ok', 
+        'message': 'Код активирован успешно',
+        'code': activation_code
+    })
+
+
+@app.route('/api/register-code', methods=['POST'])
+def register_code():
+    """Регистрация кода от Telegram-бота"""
+    data = request.json
+    code = data.get('code', '').strip()
     chat_id = data.get('chat_id')
     
-    if chat_id:
-        chat_id_storage['id'] = chat_id
-        print(f"✅ Chat ID установлен: {chat_id}")
-        return jsonify({'status': 'ok', 'message': 'Chat ID установлен'})
+    if not code or not chat_id:
+        return jsonify({'status': 'error', 'message': 'Код и Chat ID обязательны'}), 400
     
-    return jsonify({'status': 'error', 'message': 'Chat ID не предоставлен'}), 400
+    if not code.isdigit() or len(code) != 5:
+        return jsonify({'status': 'error', 'message': 'Код должен содержать 5 цифр'}), 400
+    
+    # Регистрируем код с Chat ID
+    active_players[code] = {'chat_id': chat_id, 'active': False}
+    
+    print(f"✅ Код зарегистрирован: {code} для Chat ID: {chat_id}")
+    return jsonify({
+        'status': 'ok',
+        'message': 'Код зарегистрирован'
+    })
 
 
 @app.route('/api/new-game', methods=['POST'])
@@ -204,6 +248,7 @@ def make_move():
     
     data = request.json
     position = data.get('position')
+    activation_code = data.get('code')  # Получаем код активации
     
     # Ход игрока
     if not current_game.make_move(position, current_game.human):
@@ -213,7 +258,8 @@ def make_move():
     if current_game.is_winner(current_game.human):
         promo_code = generate_promo_code()
         message = f"🎉 <b>Победа!</b> Промокод выдан: <code>{promo_code}</code>"
-        send_telegram_message(message)
+        if activation_code:
+            send_telegram_message(message, activation_code)
         
         win_indices = current_game.get_win_indices(current_game.human)
         return jsonify({
@@ -238,7 +284,8 @@ def make_move():
     
     # Проверка победы компьютера
     if current_game.is_winner(current_game.computer):
-        send_telegram_message("❌ <b>Проигрыш</b>")
+        if activation_code:
+            send_telegram_message("❌ <b>Проигрыш</b>", activation_code)
         
         win_indices = current_game.get_win_indices(current_game.computer)
         return jsonify({
@@ -278,5 +325,7 @@ def get_board():
 
 
 if __name__ == '__main__':
-    port = int(os.getenv('FLASK_PORT', 5000))
-    app.run(debug=True, port=port)
+    # Для локальной разработки используем FLASK_PORT, для хостинга - PORT
+    port = int(os.getenv('PORT') or os.getenv('FLASK_PORT', 5000))
+    debug = os.getenv('FLASK_DEBUG', 'False').lower() == 'true'
+    app.run(debug=debug, host='0.0.0.0', port=port)
