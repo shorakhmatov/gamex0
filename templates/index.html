@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Крестики-Нолики | Игра для Вас</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at 20% 50%, rgba(139, 92, 246, 0.1) 0%, transparent 50%),
+                        radial-gradient(circle at 80% 80%, rgba(59, 130, 246, 0.1) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            border-radius: 30px;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5), 
+                        0 0 60px rgba(139, 92, 246, 0.2);
+            padding: 50px;
+            max-width: 550px;
+            width: 100%;
+            animation: slideIn 0.8s ease-out;
+            border: 1px solid rgba(139, 92, 246, 0.2);
+            position: relative;
+            z-index: 1;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(40px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 35px;
+        }
+
+        .title {
+            font-size: 48px;
+            background: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 10px;
+            font-weight: 900;
+            letter-spacing: -1px;
+            text-shadow: 0 0 30px rgba(139, 92, 246, 0.3);
+        }
+
+        .subtitle {
+            font-size: 15px;
+            color: #94a3b8;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
+
+        .game-board-container {
+            position: relative;
+            margin-bottom: 35px;
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.5) 0%, rgba(15, 23, 42, 0.5) 100%);
+            padding: 25px;
+            border-radius: 25px;
+            border: 1px solid rgba(139, 92, 246, 0.2);
+            backdrop-filter: blur(10px);
+        }
+
+        .cell {
+            aspect-ratio: 1;
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(59, 130, 246, 0.1) 100%);
+            border: 2px solid rgba(139, 92, 246, 0.3);
+            border-radius: 16px;
+            font-size: 44px;
+            font-weight: 900;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3), 
+                        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            color: #8b5cf6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .cell:hover:not(:disabled) {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 15px 40px rgba(139, 92, 246, 0.4), 
+                        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.2) 0%, rgba(59, 130, 246, 0.2) 100%);
+            border-color: rgba(139, 92, 246, 0.6);
+        }
+
+        .cell:active:not(:disabled) {
+            transform: translateY(-2px) scale(0.98);
+        }
+
+        .cell:disabled {
+            cursor: not-allowed;
+        }
+
+        .cell.x {
+            color: #8b5cf6;
+        }
+
+        .cell.o {
+            color: #3b82f6;
+        }
+
+        .cell.winner {
+            animation: winnerPulse 0.6s ease-in-out;
+        }
+
+        @keyframes winnerPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        .win-line {
+            position: absolute;
+            background: linear-gradient(90deg, #8b5cf6 0%, #3b82f6 50%, #06b6d4 100%);
+            filter: drop-shadow(0 0 20px rgba(139, 92, 246, 0.8));
+            animation: drawLine 1s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        @keyframes drawLine {
+            from {
+                clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+                opacity: 0;
+            }
+            to {
+                clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+                opacity: 1;
+            }
+        }
+
+        .status {
+            text-align: center;
+            margin-bottom: 25px;
+            font-size: 18px;
+            font-weight: 700;
+            color: #cbd5e1;
+            min-height: 28px;
+            letter-spacing: 0.5px;
+        }
+
+        .status.win {
+            color: #10b981;
+            font-size: 20px;
+            animation: pulse 0.6s ease-in-out;
+            text-shadow: 0 0 20px rgba(16, 185, 129, 0.5);
+        }
+
+        .status.lose {
+            color: #f87171;
+            font-size: 20px;
+            animation: pulse 0.6s ease-in-out;
+            text-shadow: 0 0 20px rgba(248, 113, 113, 0.5);
+        }
+
+        .status.draw {
+            color: #fbbf24;
+            font-size: 20px;
+            text-shadow: 0 0 20px rgba(251, 191, 36, 0.5);
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+
+        .promo-code {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+            padding: 25px;
+            border-radius: 18px;
+            text-align: center;
+            margin-bottom: 25px;
+            animation: slideDown 0.6s ease-out;
+            display: none;
+            box-shadow: 0 15px 40px rgba(16, 185, 129, 0.4),
+                        0 0 30px rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .promo-code.show {
+            display: block;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-25px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .promo-label {
+            font-size: 13px;
+            opacity: 0.95;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-weight: 600;
+        }
+
+        .promo-value {
+            font-size: 32px;
+            font-weight: 800;
+            font-family: 'Courier New', monospace;
+            letter-spacing: 3px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .button-group {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 16px 24px;
+            border: none;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+            color: white;
+            box-shadow: 0 8px 25px rgba(139, 92, 246, 0.4),
+                        0 0 20px rgba(139, 92, 246, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 35px rgba(139, 92, 246, 0.6),
+                        0 0 30px rgba(139, 92, 246, 0.3);
+            background: linear-gradient(135deg, #a78bfa 0%, #60a5fa 100%);
+        }
+
+        .btn-primary:active {
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(59, 130, 246, 0.1) 100%);
+            color: #cbd5e1;
+            border: 2px solid rgba(139, 92, 246, 0.3);
+            font-weight: 600;
+        }
+
+        .btn-secondary:hover {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.2) 0%, rgba(59, 130, 246, 0.2) 100%);
+            border-color: rgba(139, 92, 246, 0.6);
+            color: #e2e8f0;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .info-box {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(59, 130, 246, 0.1) 100%);
+            border-left: 5px solid #8b5cf6;
+            padding: 15px;
+            border-radius: 12px;
+            font-size: 14px;
+            color: #cbd5e1;
+            margin-bottom: 20px;
+            line-height: 1.6;
+            font-weight: 500;
+            border: 1px solid rgba(139, 92, 246, 0.2);
+        }
+
+        .info-box strong {
+            color: #e2e8f0;
+        }
+
+        .telegram-status {
+            font-size: 13px;
+            text-align: center;
+            color: #94a3b8;
+            margin-top: 15px;
+            font-weight: 500;
+        }
+
+        .telegram-status.connected {
+            color: #10b981;
+            text-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+        }
+
+        .telegram-status.error {
+            color: #f87171;
+            text-shadow: 0 0 10px rgba(248, 113, 113, 0.5);
+        }
+
+        .emoji {
+            display: inline-block;
+            margin-right: 6px;
+        }
+
+        @media (max-width: 480px) {
+            .container {
+                padding: 30px;
+            }
+
+            .title {
+                font-size: 32px;
+            }
+
+            .cell {
+                font-size: 32px;
+            }
+
+            .promo-value {
+                font-size: 26px;
+            }
+
+            .btn {
+                padding: 14px 18px;
+                font-size: 14px;
+            }
+
+            .game-board {
+                gap: 12px;
+                padding: 18px;
+            }
+        }
+
+        .confetti {
+            position: fixed;
+            pointer-events: none;
+            animation: confettiFall 3.5s ease-in forwards;
+            box-shadow: 0 0 10px currentColor;
+        }
+
+        @keyframes confettiFall {
+            0% {
+                opacity: 1;
+                transform: translateY(0) rotate(0deg);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(100vh) rotate(720deg);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="title">🎮 Крестики-Нолики</div>
+            <div class="subtitle">Играй против компьютера</div>
+        </div>
+
+        <div class="info-box">
+            <span class="emoji">💡</span>
+            Ты играешь за <strong>X</strong>, компьютер за <strong>O</strong>
+        </div>
+
+        <div class="status" id="status">Твой ход</div>
+
+        <div class="promo-code" id="promoCode">
+            <div class="promo-label">🎁 Твой промокод на скидку:</div>
+            <div class="promo-value" id="promoValue"></div>
+        </div>
+
+        <div class="game-board-container">
+            <div class="game-board" id="gameBoard">
+                <button class="cell" data-index="0"></button>
+                <button class="cell" data-index="1"></button>
+                <button class="cell" data-index="2"></button>
+                <button class="cell" data-index="3"></button>
+                <button class="cell" data-index="4"></button>
+                <button class="cell" data-index="5"></button>
+                <button class="cell" data-index="6"></button>
+                <button class="cell" data-index="7"></button>
+                <button class="cell" data-index="8"></button>
+            </div>
+            <svg id="winLine" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none;">
+                <line id="line" x1="0" y1="0" x2="0" y2="0" stroke="#d946a6" stroke-width="8" stroke-linecap="round" />
+            </svg>
+        </div>
+
+        <div class="button-group">
+            <button class="btn btn-primary" id="newGameBtn">Новая игра</button>
+            <button class="btn btn-secondary" id="resetBtn">Сброс</button>
+        </div>
+
+        <div class="telegram-status" id="telegramStatus">
+            ⏳ Подключение к Telegram...
+        </div>
+    </div>
+
+    <script>
+        // Состояние игры
+        let gameState = {
+            board: [' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '],
+            gameActive: true,
+            gameOver: false
+        };
+
+        const cells = document.querySelectorAll('.cell');
+        const statusEl = document.getElementById('status');
+        const gameBoard = document.getElementById('gameBoard');
+        const newGameBtn = document.getElementById('newGameBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const promoCodeEl = document.getElementById('promoCode');
+        const promoValueEl = document.getElementById('promoValue');
+        const telegramStatusEl = document.getElementById('telegramStatus');
+        const winLineSvg = document.getElementById('winLine');
+        const winLine = document.getElementById('line');
+
+        // Инициализация Telegram
+        async function initTelegram() {
+            try {
+                if (window.Telegram && window.Telegram.WebApp) {
+                    const webApp = window.Telegram.WebApp;
+                    const chatId = webApp.initData;
+                    
+                    if (chatId) {
+                        await fetch('/api/set-chat-id', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ chat_id: webApp.initData })
+                        });
+                        
+                        telegramStatusEl.textContent = '✅ Telegram подключен';
+                        telegramStatusEl.classList.add('connected');
+                    }
+                } else {
+                    const testChatId = '5090820705';
+                    
+                    await fetch('/api/set-chat-id', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ chat_id: testChatId })
+                    });
+                    
+                    telegramStatusEl.textContent = '✅ Режим тестирования';
+                    telegramStatusEl.classList.add('connected');
+                }
+            } catch (error) {
+                console.error('Ошибка подключения к Telegram:', error);
+                telegramStatusEl.textContent = '⚠️ Telegram недоступен';
+                telegramStatusEl.classList.add('error');
+            }
+        }
+
+        // Запуск конфетти при победе
+        function createConfetti() {
+            const confettiCount = 80;
+            const colors = ['#8b5cf6', '#3b82f6', '#06b6d4', '#10b981', '#fbbf24'];
+            
+            for (let i = 0; i < confettiCount; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                confetti.style.left = Math.random() * 100 + '%';
+                confetti.style.top = '-10px';
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.width = Math.random() * 14 + 6 + 'px';
+                confetti.style.height = confetti.style.width;
+                confetti.style.borderRadius = '50%';
+                confetti.style.animationDuration = (Math.random() * 2 + 2.5) + 's';
+                confetti.style.animationDelay = (Math.random() * 0.3) + 's';
+                document.body.appendChild(confetti);
+                
+                setTimeout(() => confetti.remove(), 5500);
+            }
+        }
+
+        // Рисование линии победы
+        function drawWinLine(winIndices) {
+            const board = document.getElementById('gameBoard');
+            const boardRect = board.getBoundingClientRect();
+            const containerRect = document.querySelector('.game-board-container').getBoundingClientRect();
+            
+            // Получаем точные размеры ячейки
+            const cells = document.querySelectorAll('.cell');
+            const firstCell = cells[0];
+            const cellRect = firstCell.getBoundingClientRect();
+            const cellSize = cellRect.width;
+            const gap = 12;
+            
+            // Вычисляем координаты центров ячеек
+            const getCoords = (index) => {
+                const row = Math.floor(index / 3);
+                const col = index % 3;
+                const cell = cells[index];
+                const rect = cell.getBoundingClientRect();
+                const x = rect.left - containerRect.left + rect.width / 2;
+                const y = rect.top - containerRect.top + rect.height / 2;
+                return { x, y };
+            };
+            
+            const start = getCoords(winIndices[0]);
+            const end = getCoords(winIndices[2]);
+            
+            // Устанавливаем координаты линии
+            winLine.setAttribute('x1', start.x);
+            winLine.setAttribute('y1', start.y);
+            winLine.setAttribute('x2', end.x);
+            winLine.setAttribute('y2', end.y);
+            winLine.setAttribute('stroke-width', '12');
+            
+            winLineSvg.style.display = 'block';
+            
+            // Анимация линии
+            const length = Math.sqrt(Math.pow(end.x - start.x, 2) + Math.pow(end.y - start.y, 2));
+            winLine.style.strokeDasharray = length;
+            winLine.style.strokeDashoffset = length;
+            winLine.style.transition = 'stroke-dashoffset 1s cubic-bezier(0.34, 1.56, 0.64, 1)';
+            
+            setTimeout(() => {
+                winLine.style.strokeDashoffset = 0;
+            }, 50);
+        }
+
+        // Обновление доски
+        function updateBoard(board, winIndices = null) {
+            gameState.board = board;
+            cells.forEach((cell, index) => {
+                const value = board[index];
+                cell.textContent = value === ' ' ? '' : value;
+                cell.className = 'cell';
+                if (value === 'X') cell.classList.add('x');
+                if (value === 'O') cell.classList.add('o');
+                if (winIndices && winIndices.includes(index)) {
+                    cell.classList.add('winner');
+                }
+                cell.disabled = value !== ' ' || !gameState.gameActive;
+            });
+            
+            if (winIndices) {
+                drawWinLine(winIndices);
+            }
+        }
+
+        // Обработка клика по ячейке
+        async function handleCellClick(e) {
+            if (!gameState.gameActive) return;
+
+            const index = parseInt(e.target.dataset.index);
+            if (gameState.board[index] !== ' ') return;
+
+            try {
+                const response = await fetch('/api/make-move', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ position: index })
+                });
+
+                const data = await response.json();
+
+                if (data.status === 'error') {
+                    statusEl.textContent = '❌ Неверный ход!';
+                    return;
+                }
+
+                updateBoard(data.board, data.win_indices);
+
+                if (data.status === 'win') {
+                    statusEl.textContent = '🎉 Ты выиграла!';
+                    statusEl.classList.add('win');
+                    promoValueEl.textContent = data.promo_code;
+                    promoCodeEl.classList.add('show');
+                    gameState.gameActive = false;
+                    createConfetti();
+                } else if (data.status === 'lose') {
+                    statusEl.textContent = '😢 Компьютер выиграл...';
+                    statusEl.classList.add('lose');
+                    gameState.gameActive = false;
+                } else if (data.status === 'draw') {
+                    statusEl.textContent = '🤝 Ничья!';
+                    statusEl.classList.add('draw');
+                    gameState.gameActive = false;
+                } else {
+                    statusEl.textContent = 'Ход компьютера...';
+                    statusEl.classList.remove('win', 'lose', 'draw');
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                statusEl.textContent = '❌ Ошибка при обработке хода';
+            }
+        }
+
+        // Новая игра
+        async function newGame() {
+            try {
+                const response = await fetch('/api/new-game', { method: 'POST' });
+                const data = await response.json();
+                
+                gameState.gameActive = true;
+                gameState.gameOver = false;
+                statusEl.textContent = 'Твой ход';
+                statusEl.classList.remove('win', 'lose', 'draw');
+                promoCodeEl.classList.remove('show');
+                winLineSvg.style.display = 'none';
+                
+                updateBoard(data.board);
+            } catch (error) {
+                console.error('Ошибка:', error);
+            }
+        }
+
+        // Сброс
+        function reset() {
+            location.reload();
+        }
+
+        // Обработчики событий
+        cells.forEach(cell => cell.addEventListener('click', handleCellClick));
+        newGameBtn.addEventListener('click', newGame);
+        resetBtn.addEventListener('click', reset);
+
+        // Инициализация
+        window.addEventListener('load', () => {
+            initTelegram();
+            newGame();
+        });
+    </script>
+</body>
+</html>
